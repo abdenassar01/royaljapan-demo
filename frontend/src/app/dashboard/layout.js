@@ -6,6 +6,9 @@ import { usePathname } from "next/navigation";
 import ProductSetting from "@/components/ProductSetting";
 import PageSetting from "@/components/PageSetting";
 import Home from "@/components/Home";
+import LoadingSpinner from "@/components/LoadingSpinner";
+import ErrorMessage from "@/components/ErrorMessage";
+import EmptyState from "@/components/EmptyState";
 import Link from "next/link";
 
 const baseurl = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -31,12 +34,16 @@ export default function Layout({ children }) {
   const [coupons, setCoupons] = useState([]);
   const [sellCount, setSellCount] = useState(0);
   const [profit, setProfit] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     getData();
   }, []);
 
   const getData = () => {
+    setLoading(true);
+    setError(null);
     var userData = JSON.parse(localStorage.getItem("userData")) || null;
     var token = userData?.token;
     let config = {
@@ -50,31 +57,38 @@ export default function Layout({ children }) {
       .then((response) => {
         setUserName(response.data.name);
         setUserID(response.data.id);
-        setProducts(response.data.products);
+        setProducts(response.data.products || []);
         setCoupons([]);
-        setCoupons(response.data.coupons);
+        setCoupons(response.data.coupons || []);
 
-        if (response.data.products.length > 0) {
+        if (response.data.products && response.data.products.length > 0) {
           let productslist = response.data.products;
           let sellcount_tmp = 0;
           let profit_tmp = 0;
 
           productslist.forEach((p) => {
-            sellcount_tmp += p.sold_count;
-            profit_tmp += p.sold_count * (p.price_sell - p.price_origin);
+            sellcount_tmp += p.sold_count || 0;
+            profit_tmp += (p.sold_count || 0) * ((p.price_sell || 0) - (p.price_origin || 0));
           });
           setProfit(profit_tmp);
           setSellCount(sellcount_tmp);
         }
+        setLoading(false);
       })
       .catch((err) => {
-        // setError(true);
-        // setErrorMsg("ユーザーが見つかりません。");
-        if (err.response.status == 401) {
+        console.error('Error fetching user data:', err);
+        if (err.response?.status == 401) {
           localStorage.clear();
           window.location.assign("/login");
+        } else {
+          setError('ユーザーデータの読み込みに失敗しました。');
+          setLoading(false);
         }
       });
+  };
+
+  const handleRetry = () => {
+    getData();
   };
 
   const handleLogout = () => {
@@ -137,19 +151,34 @@ export default function Layout({ children }) {
             ログアウト ▼
           </div>
         </div>
-        {pathname.includes("/product-stting") ? (
-          <ProductSetting products={products} />
-        ) : pathname.includes("/product-stting") ? (
-          <ProductSetting products={products} />
+        {loading ? (
+          <div className="p-8">
+            <LoadingSpinner size="large" text="ダッシュボードデータを読み込み中..." />
+          </div>
+        ) : error ? (
+          <div className="p-8">
+            <ErrorMessage
+              message={error}
+              onRetry={handleRetry}
+            />
+          </div>
         ) : (
-          <Home
-            userid={userid}
-            username={username}
-            products={products}
-            sellCount={sellCount}
-            profit={profit}
-            coupons={coupons}
-          />
+          <>
+            {pathname.includes("/product-stting") ? (
+              <ProductSetting products={products} />
+            ) : pathname.includes("/product-stting") ? (
+              <ProductSetting products={products} />
+            ) : (
+              <Home
+                userid={userid}
+                username={username}
+                products={products}
+                sellCount={sellCount}
+                profit={profit}
+                coupons={coupons}
+              />
+            )}
+          </>
         )}
       </main>
     </div>
